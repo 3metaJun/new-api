@@ -18,7 +18,8 @@ import (
 
 // DashScope speech synthesis (qwen-audio, qwen-tts) behind OpenAI's /v1/audio/speech. The upstream is
 // asked over SSE: its plain reply is a link to an OSS file the caller would have to fetch, while the
-// stream carries the audio itself as base64 chunks, which are joined into one file here.
+// stream carries the audio itself as base64 chunks, which are joined into one file here. Usage is
+// the input and output tokens DashScope reports (what it bills qwen-audio by), else its characters.
 
 type aliTTSInput struct {
 	Text        string   `json:"text"`
@@ -43,7 +44,9 @@ type aliTTSEvent struct {
 		} `json:"audio"`
 	} `json:"output"`
 	Usage struct {
-		Characters int `json:"characters"`
+		InputTokens  int `json:"input_tokens"`
+		OutputTokens int `json:"output_tokens"`
+		Characters   int `json:"characters"`
 	} `json:"usage"`
 }
 
@@ -99,7 +102,7 @@ func aliTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 	}
 
 	var audio bytes.Buffer
-	characters := 0
+	var reported *dto.Usage
 	// One event is every data line up to a blank line: workspace endpoints pretty-print the JSON
 	// across several of them.
 	var pending strings.Builder
@@ -116,8 +119,11 @@ func aliTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 		if event.Code != "" {
 			return types.NewErrorWithStatusCode(fmt.Errorf("DashScope speech synthesis: %s %s", event.Code, event.Message), types.ErrorCodeBadResponse, http.StatusBadGateway)
 		}
-		if event.Usage.Characters > 0 {
-			characters = event.Usage.Characters
+		// qwen-audio models bill input and output (audio) tokens; older ones report characters only.
+		if u := event.Usage; u.InputTokens > 0 || u.OutputTokens > 0 {
+			reported = &dto.Usage{PromptTokens: u.InputTokens, CompletionTokens: u.OutputTokens, TotalTokens: u.InputTokens + u.OutputTokens}
+		} else if u.Characters > 0 {
+			reported = &dto.Usage{PromptTokens: u.Characters, TotalTokens: u.Characters}
 		}
 		if event.Output.Audio.Data == "" {
 			return nil
@@ -157,9 +163,10 @@ func aliTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 
 	c.Data(http.StatusOK, aliTTSContentTypes[format], audio.Bytes())
 
-	// Bill the characters DashScope reports (CJK counts as 2); the local estimate only stands in when it reports none.
-	if characters == 0 {
-		characters = info.GetEstimatePromptTokens()
+	// Bill what DashScope reports; the local character estimate only stands in when it reports nothing.
+	if reported == nil {
+		estimate := info.GetEstimatePromptTokens()
+		reported = &dto.Usage{PromptTokens: estimate, TotalTokens: estimate}
 	}
-	return &dto.Usage{PromptTokens: characters, TotalTokens: characters}, nil
+	return reported, nil
 }

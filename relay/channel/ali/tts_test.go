@@ -19,8 +19,8 @@ func aliTTSResponse(body string) *http.Response {
 }
 
 // Workspace endpoints spread one event's JSON over several data lines; the chunks join into one file
-// and the upstream's character count is what gets billed.
-func TestAliTTSHandlerJoinsChunksAndBillsCharacters(t *testing.T) {
+// and the input and output tokens DashScope reports are what gets billed.
+func TestAliTTSHandlerJoinsChunksAndBillsReportedTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
@@ -28,13 +28,14 @@ func TestAliTTSHandlerJoinsChunksAndBillsCharacters(t *testing.T) {
 
 	stream := "data:{\"output\":{\"audio\":\n" +
 		"data:{\"data\":\"SUQz\"}}}\n\n" +
-		"data:{\"output\":{\"audio\":{\"data\":\"AQID\"}},\"usage\":{\"characters\":19}}\n\n"
+		"data:{\"output\":{\"audio\":{\"data\":\"AQID\"}},\"usage\":{\"input_tokens\":10,\"output_tokens\":25,\"characters\":19}}\n\n"
 	usage, apiErr := aliTTSHandler(c, aliTTSResponse(stream), info)
 
 	require.Nil(t, apiErr)
 	assert.Equal(t, "audio/mpeg", recorder.Header().Get("Content-Type"))
 	assert.Equal(t, []byte{'I', 'D', '3', 1, 2, 3}, recorder.Body.Bytes())
-	assert.Equal(t, 19, usage.PromptTokens)
+	assert.Equal(t, 10, usage.PromptTokens)
+	assert.Equal(t, 25, usage.CompletionTokens)
 }
 
 func TestAliTTSHandlerFailsOnUpstreamErrorEvent(t *testing.T) {
