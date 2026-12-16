@@ -63,7 +63,7 @@ func aliTTSFormat(request dto.AudioRequest) (string, error) {
 		format = "mp3"
 	}
 	if _, ok := aliTTSContentTypes[format]; !ok {
-		return "", fmt.Errorf("response_format %q is not supported by DashScope speech synthesis (mp3, wav, pcm)", request.ResponseFormat)
+		return "", fmt.Errorf("response_format is not supported by DashScope speech synthesis; use mp3, wav or pcm")
 	}
 	return format, nil
 }
@@ -76,7 +76,7 @@ func badTTSRequest(err error) error {
 func convertAliTTSRequest(info *relaycommon.RelayInfo, request dto.AudioRequest) (io.Reader, error) {
 	// The handler answers with the whole clip, so a client asking for SSE could not read it.
 	if request.StreamFormat != "" && request.StreamFormat != "audio" {
-		return nil, badTTSRequest(fmt.Errorf("stream_format %q is not supported for DashScope speech synthesis; omit it", request.StreamFormat))
+		return nil, badTTSRequest(fmt.Errorf("stream_format is not supported for DashScope speech synthesis; omit it"))
 	}
 	format, err := aliTTSFormat(request)
 	if err != nil {
