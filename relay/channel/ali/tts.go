@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -67,10 +68,19 @@ func aliTTSFormat(request dto.AudioRequest) (string, error) {
 	return format, nil
 }
 
+// badTTSRequest marks a client mistake as a 400; the audio relay keeps a *NewAPIError as it is.
+func badTTSRequest(err error) error {
+	return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+}
+
 func convertAliTTSRequest(info *relaycommon.RelayInfo, request dto.AudioRequest) (io.Reader, error) {
+	// The handler answers with the whole clip, so a client asking for SSE could not read it.
+	if request.StreamFormat != "" && request.StreamFormat != "audio" {
+		return nil, badTTSRequest(fmt.Errorf("stream_format %q is not supported for DashScope speech synthesis; omit it", request.StreamFormat))
+	}
 	format, err := aliTTSFormat(request)
 	if err != nil {
-		return nil, err
+		return nil, badTTSRequest(err)
 	}
 	input := aliTTSInput{
 		Text:        request.Input,
@@ -81,7 +91,7 @@ func convertAliTTSRequest(info *relaycommon.RelayInfo, request dto.AudioRequest)
 	}
 	if request.Speed != nil {
 		if *request.Speed < 0.5 || *request.Speed > 2 {
-			return nil, fmt.Errorf("speed must be between 0.5 and 2")
+			return nil, badTTSRequest(fmt.Errorf("speed must be between 0.5 and 2"))
 		}
 		input.Rate = request.Speed
 	}
@@ -165,6 +175,7 @@ func aliTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 
 	// Bill what DashScope reports; the local character estimate only stands in when it reports nothing.
 	if reported == nil {
+		common.SetContextKey(c, constant.ContextKeyLocalCountTokens, true)
 		estimate := info.GetEstimatePromptTokens()
 		reported = &dto.Usage{PromptTokens: estimate, TotalTokens: estimate}
 	}

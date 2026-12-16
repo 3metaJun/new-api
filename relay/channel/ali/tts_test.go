@@ -9,6 +9,7 @@ import (
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,4 +52,18 @@ func TestAliTTSHandlerFailsOnUpstreamErrorEvent(t *testing.T) {
 	assert.Nil(t, usage)
 	assert.Contains(t, apiErr.Error(), "voice not found")
 	assert.Equal(t, 0, recorder.Body.Len())
+}
+
+func TestConvertAliTTSRequestRejectsClientMistakesWith400(t *testing.T) {
+	info := &relaycommon.RelayInfo{}
+	tooFast := 3.0
+	for name, request := range map[string]dto.AudioRequest{
+		"sse":   {Input: "雪", Voice: "anmingyuan_v3.1", StreamFormat: "sse"},
+		"opus":  {Input: "雪", Voice: "anmingyuan_v3.1", ResponseFormat: "opus"},
+		"speed": {Input: "雪", Voice: "anmingyuan_v3.1", Speed: &tooFast},
+	} {
+		_, err := convertAliTTSRequest(info, request)
+		apiErr := types.NewError(err, types.ErrorCodeConvertRequestFailed)
+		assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode, name)
+	}
 }
