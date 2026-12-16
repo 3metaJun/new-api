@@ -10,6 +10,7 @@ var ModelList = []string{
 	"text-embedding-v1",
 	"qwen3-vl-embedding",
 	"gte-rerank-v2",
+	"qwen-audio-3.1-tts-flash",
 }
 
 var ChannelName = "ali"
