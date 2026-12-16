@@ -157,7 +157,7 @@ func aliTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayI
 
 	c.Data(http.StatusOK, aliTTSContentTypes[format], audio.Bytes())
 
-	// Billed per input character, as DashScope bills it; the estimate counts the same characters.
+	// Bill the characters DashScope reports (CJK counts as 2); the local estimate only stands in when it reports none.
 	if characters == 0 {
 		characters = info.GetEstimatePromptTokens()
 	}
