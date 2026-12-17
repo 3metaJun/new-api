@@ -81,7 +81,7 @@ func TestMojuanTariffKeepsRoutingAndOtherGroupsIntact(t *testing.T) {
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
 		"billing_setting.billing_mode":   `{"gemini-4-hydrogen":"tiered_expr"}`,
 		"billing_setting.billing_expr":   `{"gemini-4-hydrogen":"tier(\"public\", p * 2)"}`,
-		billing_setting.MojuanExprOption: `{"gemini-4-hydrogen":"tier(\"private\", p * 12)"}`,
+		billing_setting.MojuanExprOption: `{"gemini-4-hydrogen":"tier(\"private\", p * 12)","deepseek-flash":"tier(\"deepseek\", p * 4)"}`,
 	}))
 	for group, tier := range map[string]string{"default": "public", "internal": "public", "mojuan": "private"} {
 		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -92,6 +92,12 @@ func TestMojuanTariffKeepsRoutingAndOtherGroupsIntact(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, requested, info.OriginModelName)
 		require.Equal(t, tier, info.TieredBillingSnapshot.EstimatedTier)
+		if group == "mojuan" {
+			info.OriginModelName = "deepseek-flash-max@effort:low"
+			_, err := ModelPriceHelper(ctx, info, 1000, &types.TokenCountMeta{})
+			require.NoError(t, err)
+			require.Equal(t, "deepseek", info.TieredBillingSnapshot.EstimatedTier)
+		}
 	}
 }
 

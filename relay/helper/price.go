@@ -74,7 +74,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 	groupRatioInfo := HandleGroupRatio(c, info)
 	// Use the resolved group and freeze its expression before any channel retries.
 	if info.UsingGroup == "mojuan" {
-		if expr, ok := billing_setting.MojuanTariff(hostreasoning.BaseModelName(info.OriginModelName)); ok {
+		if expr, ok := billing_setting.MojuanTariff(baseTariffModel(info.OriginModelName)); ok {
 			return modelPriceHelperTiered(c, info, billingModelName, expr, promptTokens, groupRatioInfo)
 		}
 	}
@@ -316,6 +316,14 @@ func HasPriceOrRatioEntry(name string) bool {
 	return billing_setting.GetBillingMode(formatted) == billing_setting.BillingModeTieredExpr
 }
 
+func baseTariffModel(origin string) string {
+	base := hostreasoning.BaseModelName(origin)
+	if name, _, _, ok := reasoning.ParseDeepSeekV4ThinkingSuffix(base); ok && !model_setting.ShouldPreserveThinkingSuffix(base) {
+		return name
+	}
+	return base
+}
+
 func resolveBillingModelName(origin string) string {
 	var candidates []string
 	if !reasoning.ParseModelModifiers(origin).HasModifiers() {
@@ -325,10 +333,7 @@ func resolveBillingModelName(origin string) string {
 	base := hostreasoning.BaseModelName(origin)
 	// DeepSeek thinking tails (-none/-low/-max) bill at the base model's price,
 	// with or without @ modifiers after them.
-	if deepSeekBase, _, _, ok := reasoning.ParseDeepSeekV4ThinkingSuffix(base); ok && !model_setting.ShouldPreserveThinkingSuffix(base) {
-		candidates = append(candidates, deepSeekBase)
-	}
-	candidates = append(candidates, base)
+	candidates = append(candidates, baseTariffModel(origin), base)
 
 	seen := make(map[string]struct{}, len(candidates))
 	matched := ""
