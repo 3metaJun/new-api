@@ -19,6 +19,7 @@ import (
 // Keep the policy on the private text path. The same endpoint also serves paid images.
 var privateChatGroups = []string{"mojuan", "internal"}
 var privateTextModels = []string{
+	"claude-fable-5-2", "gpt-6.3-astra",
 	"gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash",
 	"gemini-2.5-flash", "google/gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.7-flash",
 	"gpt-5.6-luna", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra",
