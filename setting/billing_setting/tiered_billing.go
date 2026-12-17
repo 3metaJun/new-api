@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/QuantumNous/new-api/types"
 	"github.com/samber/lo"
 )
 
@@ -23,6 +24,7 @@ const (
 	BillingModeField        = "billing_mode"
 	BillingExprField        = "billing_expr"
 	PluginBillingExprOption = "billing_setting.plugin_billing_expr"
+	MojuanExprOption        = "billing_setting.mojuan_expr"
 	maxTaskExprSmokeTests   = 64
 )
 
@@ -30,12 +32,14 @@ const (
 // DB keys: billing_setting.billing_mode, billing_setting.billing_expr,
 // billing_setting.plugin_billing_expr
 type BillingSetting struct {
-	BillingMode       map[string]string `json:"billing_mode"`
-	BillingExpr       map[string]string `json:"billing_expr"`
-	PluginBillingExpr map[string]string `json:"plugin_billing_expr"`
+	MojuanExpr        *types.RWMap[string, string] `json:"mojuan_expr"`
+	BillingMode       map[string]string            `json:"billing_mode"`
+	BillingExpr       map[string]string            `json:"billing_expr"`
+	PluginBillingExpr map[string]string            `json:"plugin_billing_expr"`
 }
 
 var billingSetting = BillingSetting{
+	MojuanExpr:        types.NewRWMap[string, string](),
 	BillingMode:       make(map[string]string),
 	BillingExpr:       make(map[string]string),
 	PluginBillingExpr: make(map[string]string),
@@ -65,6 +69,10 @@ func GetBillingMode(model string) string {
 		return BillingModeTieredExpr
 	}
 	return BillingModeRatio
+}
+
+func MojuanTariff(model string) (string, bool) {
+	return billingSetting.MojuanExpr.Get(model)
 }
 
 func GetBillingExpr(model string) (string, bool) {

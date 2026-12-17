@@ -71,6 +71,36 @@ func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 	require.Equal(t, common.QuotaPerUnit, info.TieredBillingSnapshot.QuotaPerUnit)
 }
 
+func TestMojuanTariffKeepsRoutingAndOtherGroupsIntact(t *testing.T) {
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() { require.NoError(t, config.GlobalConfig.LoadFromDB(saved)) })
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":   `{"gemini-4-hydrogen":"tiered_expr"}`,
+		"billing_setting.billing_expr":   `{"gemini-4-hydrogen":"tier(\"public\", p * 2)"}`,
+		billing_setting.MojuanExprOption: `{"gemini-4-hydrogen":"tier(\"private\", p * 12)","deepseek-flash":"tier(\"deepseek\", p * 4)"}`,
+	}))
+	for group, tier := range map[string]string{"default": "public", "internal": "public", "mojuan": "private"} {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		const requested = "gemini-4-hydrogen@effort:high"
+		info := &relaycommon.RelayInfo{OriginModelName: requested, UserGroup: "mojuan", UsingGroup: group}
+		_, err := ModelPriceHelper(ctx, info, 1000, &types.TokenCountMeta{})
+		require.NoError(t, err)
+		require.Equal(t, requested, info.OriginModelName)
+		require.Equal(t, tier, info.TieredBillingSnapshot.EstimatedTier)
+		if group == "mojuan" {
+			info.OriginModelName = "deepseek-flash-max@effort:low"
+			_, err := ModelPriceHelper(ctx, info, 1000, &types.TokenCountMeta{})
+			require.NoError(t, err)
+			require.Equal(t, "deepseek", info.TieredBillingSnapshot.EstimatedTier)
+		}
+	}
+}
+
 func TestFixedPricePreConsumeAndRealtimeRejection(t *testing.T) {
 	saved := map[string]string{}
 	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {

@@ -346,6 +346,22 @@ func UpdateOption(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+	case billing_setting.MojuanExprOption:
+		var tariffs map[string]string
+		if err = common.UnmarshalJsonStr(option.Value.(string), &tariffs); err != nil || tariffs == nil {
+			common.ApiErrorMsg(c, "mojuan tariffs must be a JSON object")
+			return
+		}
+		for name, expr := range tariffs {
+			if strings.TrimSpace(name) == "" || strings.TrimSpace(expr) == "" {
+				common.ApiErrorMsg(c, "missing mojuan model or tariff")
+				return
+			}
+			if err = billing_setting.SmokeTestExpr(expr); err != nil {
+				common.ApiError(c, err)
+				return
+			}
+		}
 	case "billing_setting.billing_expr":
 		expressions := make(map[string]string)
 		if err = common.UnmarshalJsonStr(option.Value.(string), &expressions); err != nil {

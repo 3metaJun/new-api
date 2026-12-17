@@ -15,10 +15,7 @@ import (
 	"github.com/samber/lo"
 )
 
-// PrepareRequestBilling estimates and reserves one request's charge. Transports
-// provide the current request body through BodyStorage or BillingRequestInput;
-// channel retries retain the resulting billing session and pricing snapshot.
-func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIError {
+func requestBillingMeta(info *relaycommon.RelayInfo) *types.TokenCountMeta {
 	meta := &types.TokenCountMeta{TokenType: types.TokenTypeTokenizer}
 	if info.Request != nil && constant.CountToken {
 		meta = info.Request.GetTokenCountMeta()
@@ -36,6 +33,32 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 		}
 	}
 
+	return meta
+}
+
+// Reprice a cross-group retry before sending. The original reservation remains
+// attached to the request even when the next group uses ratio billing.
+func RefreshSelectedPrice(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIError {
+	previous := info.UsingGroup
+	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
+	if (previous == "mojuan") == (info.UsingGroup == "mojuan") {
+		return nil
+	}
+	info.TieredBillingSnapshot = nil
+	price, err := helper.ModelPriceHelper(c, info, info.GetEstimatePromptTokens(), requestBillingMeta(info))
+	if err != nil {
+		return types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithSkipRetry())
+	}
+	// The normal per-attempt tiered check reserves its own increase.
+	if info.TieredBillingSnapshot != nil || price.FreeModel {
+		return nil
+	}
+	return service.ReserveSelectedPrice(c, info, price.QuotaToPreConsume)
+}
+
+// PrepareRequestBilling estimates and reserves one request's charge.
+func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIError {
+	meta := requestBillingMeta(info)
 	tokens, err := service.EstimateRequestToken(c, meta, info)
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeCountTokenFailed)

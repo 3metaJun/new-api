@@ -379,7 +379,12 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		return nil, types.NewError(errors.New(i18n.T(c, i18n.MsgRelayRetryNoAvailableChannel, map[string]any{"Group": selectGroup, "Model": info.OriginModelName})), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
 
-	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
+	if info.TaskRelayInfo != nil {
+		// Async tasks select their own provider price after channel selection.
+		info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
+	} else if priceErr := relay.RefreshSelectedPrice(c, info); priceErr != nil {
+		return nil, priceErr
+	}
 
 	service.RequestPolicy(c).BeginAttempt(channel, selectGroup)
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, info.OriginModelName)
