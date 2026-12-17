@@ -6,6 +6,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
@@ -20,7 +21,13 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 	}
 
 	filtered := make([]model.Pricing, 0, len(pricing))
+	_, mojuan := usableGroup["mojuan"]
 	for _, item := range pricing {
+		if mojuan && (common.StringsContains(item.EnableGroup, "mojuan") || common.StringsContains(item.EnableGroup, "all")) {
+			if expr, ok := billing_setting.MojuanTariff(item.ModelName); ok {
+				item.GroupBillingExpr = map[string]string{"mojuan": expr}
+			}
+		}
 		if common.StringsContains(item.EnableGroup, "all") {
 			filtered = append(filtered, item)
 			continue
