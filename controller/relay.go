@@ -200,12 +200,30 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
 
+	route := newPrivateChatRoute(c, relayInfo)
+	if route != nil {
+		defer route.finish(0)
+		if !route.admit(c.GetInt("channel_id")) && (service.ShouldSkipRetryAfterChannelAffinityFailure(c) || !route.selectNext(c, relayInfo)) {
+			newAPIError = types.NewErrorWithStatusCode(errors.New("no healthy upstream"), types.ErrorCodeGetChannelFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+			return
+		}
+	}
+
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
 		relayInfo.StreamStatus = nil
 		relayInfo.PerformanceBusinessRejection = false
 		relayInfo.PerformanceOutputTokens = 0
 		relayInfo.RetryIndex = retryParam.GetRetry()
-		channel, channelErr := getChannel(c, relayInfo, retryParam)
+		var channel *model.Channel
+		var channelErr *types.NewAPIError
+		if route != nil && route.next != nil {
+			channel, route.next = route.next, nil
+			relayInfo.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, relayInfo)
+			service.RequestPolicy(c).BeginAttempt(channel, relayInfo.TokenGroup)
+			channelErr = middleware.SetupContextForSelectedChannel(c, channel, relayInfo.OriginModelName)
+		} else {
+			channel, channelErr = getChannel(c, relayInfo, retryParam)
+		}
 		if channelErr != nil {
 			logger.LogError(c, channelErr.Error())
 			newAPIError = channelErr
@@ -246,6 +264,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		if newAPIError == nil {
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
+			if route != nil {
+				if c.Request.Context().Err() != nil || relayInfo.StreamStatus != nil && relayInfo.StreamStatus.EndReason == relaycommon.StreamEndReasonClientGone {
+					route.finish(0)
+				} else if service.RequestPolicy(c).Successful {
+					route.finish(http.StatusOK)
+				} else {
+					route.finish(http.StatusBadGateway)
+				}
+			}
 			relayInfo.LastError = nil
 			return
 		}
@@ -254,6 +281,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.LastError = newAPIError
 
 		decision := service.DecideRelayRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
+		if route != nil {
+			decision = route.failed(c, relayInfo, newAPIError, decision)
+		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
 
