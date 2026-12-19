@@ -57,7 +57,7 @@ func geminiCapabilitiesFor(model string) geminiCapabilities {
 	case strings.HasPrefix(model, "gemini-2.5-"):
 		return geminiCapabilities{kind: geminiThinkingBudget, supportsDisable: true, maxBudget: 24576}
 	case strings.HasPrefix(model, "gemini-3"), strings.HasPrefix(model, "gemini-4-argon"),
-		strings.HasPrefix(model, "gemini-4-hydrogen"):
+		strings.HasPrefix(model, "gemini-4-hydrogen"), model == "gemini-helium":
 		return geminiCapabilities{kind: geminiThinkingLevel}
 	default:
 		return geminiCapabilities{}
@@ -220,7 +220,7 @@ func geminiDefaultEffort(model string) Effort {
 		return EffortHigh
 	case strings.HasPrefix(model, "gemini-4-argon"):
 		return EffortMedium
-	case strings.HasPrefix(model, "gemini-4-hydrogen"):
+	case strings.HasPrefix(model, "gemini-4-hydrogen"), model == "gemini-helium":
 		return EffortHigh
 	case model == "gemini-flash-latest",
 		strings.HasPrefix(model, "gemini-3.5-flash") && !strings.HasPrefix(model, "gemini-3.5-flash-lite"),
@@ -515,6 +515,10 @@ func geminiLevelForEffort(model string, effort Effort) (string, error) {
 			return string(EffortLow), nil
 		}
 		return string(EffortHigh), nil
+	case model == "gemini-helium":
+		if effort == EffortXHigh || effort == EffortMax {
+			return string(EffortXHigh), nil
+		}
 	case strings.HasPrefix(model, "gemini-4-hydrogen"):
 		// Hydrogen takes low, medium, high and xhigh; it cannot think less.
 		switch effort {

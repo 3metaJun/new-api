@@ -50,6 +50,20 @@ func TestRenderGeminiMapsAndClampsInsteadOfRejecting(t *testing.T) {
 			wantCodes:  []string{"gemini_level_adjusted"},
 		},
 		{
+			name:       "minimal on helium stays minimal",
+			model:      "gemini-helium",
+			intent:     Intent{Mode: ModeEnabled, Effort: EffortMinimal},
+			wantLevel:  "minimal",
+			wantEffort: EffortMinimal,
+		},
+		{
+			name:       "xhigh on helium stays xhigh",
+			model:      "gemini-helium",
+			intent:     Intent{Mode: ModeEnabled, Effort: EffortXHigh},
+			wantLevel:  "xhigh",
+			wantEffort: EffortXHigh,
+		},
+		{
 			name:       "xhigh on gemini 4 hydrogen stays xhigh",
 			model:      "gemini-4-hydrogen",
 			intent:     Intent{Mode: ModeEnabled, Effort: EffortXHigh},
